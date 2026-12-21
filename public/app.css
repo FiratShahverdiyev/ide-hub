@@ -377,6 +377,16 @@ form.join input { flex: 1 1 140px; }
 .setup-state { color: var(--gray-600); }
 .setup-state.ok { color: #15803d; font-weight: var(--fw-medium); }
 .setup-state.bad { color: #b42318; font-weight: var(--fw-medium); }
-.form .check { display: flex; align-items: center; gap: var(--sp-8); font-weight: var(--fw-regular); }
-.form .check input { width: auto; height: auto; }
+/* Checkbox (kit Checkbox, md): 20px box, gray border, solid primary when checked; own row in the form. */
+.form .check { grid-column: 1 / -1; display: flex; align-items: center; gap: var(--sp-8); font-size: var(--fs-14); line-height: var(--lh-20); font-weight: var(--fw-regular); letter-spacing: var(--ls-md); cursor: pointer; }
+input[type='checkbox'] {
+  flex: none; width: var(--sp-20); height: var(--sp-20); min-height: 0; padding: 0; margin: 0;
+  border: var(--bw-thin) solid var(--gray-500); border-radius: var(--r-md); background: var(--white) center / 100% no-repeat;
+  box-shadow: none; cursor: pointer; transition: border-color var(--dur-hover) var(--ease-hover), background-color var(--dur-hover) var(--ease-hover);
+}
+.form label.check > input[type='checkbox'] { width: var(--sp-20); }
+input[type='checkbox']:checked { background-color: var(--primary-500); border-color: var(--primary-500); background-image: url(/static/kit/check.svg); }
+input[type='checkbox']:focus { border-color: var(--gray-500); box-shadow: none; }
+input[type='checkbox']:checked:focus { border-color: var(--primary-500); }
+input[type='checkbox']:focus-visible { box-shadow: 0 var(--bw-heavy) 0 var(--primary-500), var(--sh-sm); }
 [hidden] { display: none !important; }
