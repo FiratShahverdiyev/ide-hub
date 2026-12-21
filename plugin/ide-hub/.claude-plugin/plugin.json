@@ -1,0 +1,8 @@
+{
+  "name": "ide-hub",
+  "version": "0.1.0",
+  "description": "Records Claude Code work on Jira tasks to ide.hub.naic.az and gives Claude the team's project context.",
+  "author": {
+    "name": "NAIC Platform"
+  }
+}

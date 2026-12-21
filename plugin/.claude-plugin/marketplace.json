@@ -1,0 +1,14 @@
+{
+  "name": "naic",
+  "owner": {
+    "name": "NAIC Platform"
+  },
+  "plugins": [
+    {
+      "name": "ide-hub",
+      "source": "./ide-hub",
+      "description": "Records Claude Code work on Jira tasks to ide.hub.naic.az and gives Claude the team's project context."
+    }
+  ],
+  "description": "Internal Claude Code plugins of NAIC"
+}

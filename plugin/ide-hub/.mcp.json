@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "ide-hub": {
+      "type": "http",
+      "url": "${IDE_HUB_URL:-https://ide.hub.naic.az}/mcp",
+      "headers": { "Authorization": "Bearer ${IDE_HUB_TOKEN}" }
+    }
+  }
+}
