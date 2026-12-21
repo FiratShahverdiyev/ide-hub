@@ -33,7 +33,7 @@ Komandaya qoşulma admin təsdiqi ilə olur. İşçi "Qoşulma sorğusu" göndə
 ## Giriş və adminlər
 
 - Giriş yalnız Google ilə olur, yalnız `ALLOWED_DOMAINS` (`naic.az`) Workspace hesabları ilə. Şəxsi Gmail, başqa domen və şirkət ünvanı ilə açılmış şəxsi Google hesabı (Google `hd` vermir) rədd olunur, istifadəçiyə səbəb göstərilir.
-- Adminlər `.env`-dəki `ADMIN_EMAILS` siyahısıdır (vergüllə). Hazırda: `firatshahverdiyev@naic.az`. Dəyişiklikdən sonra serveri yenidən başladın.
+- Adminlər `.env`-dəki `ADMIN_EMAILS` siyahısıdır (vergüllə). Nümunə: `ad.soyad@naic.az,ikinci.admin@naic.az`. Dəyişiklikdən sonra serveri yenidən başladın.
 - Adminlər komanda yaradır, kontekst sənədlərini idarə edir, qoşulma sorğularını təsdiqləyir və üzvləri çıxarır.
 
 ## Google girişi (bir dəfə)

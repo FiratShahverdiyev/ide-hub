@@ -108,6 +108,18 @@ CREATE TABLE IF NOT EXISTS solutions (
 CREATE INDEX IF NOT EXISTS idx_solutions_key ON solutions(jira_key);
 `);
 
+// One-time codes for the automatic setup that "Open in Claude" starts on a machine without ide.hub.
+db.exec(`
+CREATE TABLE IF NOT EXISTS setup_codes (
+  id         INTEGER PRIMARY KEY,
+  user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  code_hash  TEXT NOT NULL UNIQUE,
+  token_id   INTEGER REFERENCES api_tokens(id) ON DELETE SET NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  claimed_at TEXT,
+  done_at    TEXT
+);`);
+
 // Migration: sessions can be disconnected (/disconnect) without being deleted.
 if (!(db.prepare('PRAGMA table_info(task_sessions)').all() as { name: string }[]).some(c => c.name === 'ended_at')) {
   db.exec('ALTER TABLE task_sessions ADD COLUMN ended_at TEXT');
@@ -341,3 +353,31 @@ export function searchSolutions(teamIds: number[], query: string, limit = 10) {
     ...teamIds, ...words.map(w => `%${w}%`), limit,
   );
 }
+
+// ---------- automatic setup ----------
+export const SETUP_CODE_MINUTES = 15;
+export const createSetupCode = (userId: number, codeHash: string) =>
+  Number(run('INSERT INTO setup_codes (user_id, code_hash) VALUES (?, ?)', userId, codeHash).lastInsertRowid);
+
+/** Marks an unused, fresh code as claimed and returns its owner; a code works once, for 15 minutes. */
+export function claimSetupCode(codeHash: string): { id: number; user_id: number } | undefined {
+  const row = one<{ id: number; user_id: number }>(
+    `SELECT id, user_id FROM setup_codes WHERE code_hash = ? AND claimed_at IS NULL
+       AND created_at > datetime('now', '-${SETUP_CODE_MINUTES} minutes')`, codeHash);
+  if (!row) return undefined;
+  const r = run(`UPDATE setup_codes SET claimed_at = datetime('now') WHERE id = ? AND claimed_at IS NULL`, row.id);
+  return Number(r.changes) === 1 ? row : undefined;
+}
+export const attachSetupToken = (setupId: number, tokenId: number) =>
+  run('UPDATE setup_codes SET token_id = ? WHERE id = ?', tokenId, setupId);
+/** The setup script reports success with the token it was given. */
+export const finishSetup = (tokenHash: string) =>
+  Number(run(`UPDATE setup_codes SET done_at = datetime('now')
+    WHERE done_at IS NULL AND token_id = (SELECT id FROM api_tokens WHERE token_hash = ?)`, tokenHash).changes);
+export const setupStatus = (setupId: number, userId: number) =>
+  one<{ claimed_at: string | null; done_at: string | null; expired: number }>(
+    `SELECT claimed_at, done_at, created_at <= datetime('now', '-${SETUP_CODE_MINUTES} minutes') AS expired
+       FROM setup_codes WHERE id = ? AND user_id = ?`, setupId, userId);
+/** True when one of the user's tokens was used by Claude in the last 30 days, i.e. this person has ide.hub set up. */
+export const hasRecentToken = (userId: number) =>
+  !!one(`SELECT 1 FROM api_tokens WHERE user_id = ? AND last_used_at > datetime('now', '-30 days')`, userId);

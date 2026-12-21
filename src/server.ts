@@ -5,6 +5,7 @@ import { config } from './config.ts';
 import { loadUser, mountAuthRoutes } from './auth.ts';
 import { apiRouter } from './api.ts';
 import { mcpRouter } from './mcp.ts';
+import { setupRouter } from './setup.ts';
 import { webRouter } from './web.ts';
 
 const app = express();
@@ -16,6 +17,7 @@ app.get('/healthz', (_req, res) => res.json({ ok: true }));
 app.get('/favicon.ico', (_req, res) => res.redirect(301, '/static/favicon.svg'));
 
 // Token-authenticated endpoints for Claude Code: no cookies involved.
+app.use(setupRouter); // before /api: the setup endpoints work without a token
 app.use('/api', apiRouter);
 app.use('/mcp', mcpRouter);
 

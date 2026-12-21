@@ -3,8 +3,9 @@ import { Router, urlencoded, type Request, type Response, type NextFunction } fr
 import { config, isAdmin } from './config.ts';
 import { newToken, requireLogin } from './auth.ts';
 import { parseJiraLink } from './tasks.ts';
+import { newSetupCode } from './setup.ts';
 import {
-  createContext, createTeam, createToken, deleteContext, getContext, getTeamBySlug, isMember, joinTeam, leaveTeam,
+  createContext, createTeam, createToken, hasRecentToken, setupStatus, deleteContext, getContext, getTeamBySlug, isMember, joinTeam, leaveTeam,
   requestJoin, deleteJoinRequest, pendingTeamIds, joinRequests, pendingCounts, approveJoin,
   listTasks, listTeams, revokeToken, sessionMessages, sessionsForTask, setDefaultTeam, solutionsForTask, taskTeamIds,
   teamContexts, teamMembers, updateContext, updateTeam, userTeams, userTokens, getUser, type Team,
@@ -437,6 +438,8 @@ const newSessionForm = (req: Request, task = '', title = '', teamId?: number) =>
       <label>Jira task linki <input name="task" type="url" value="${task}" required maxlength="500" placeholder="https://az-naic.atlassian.net/browse/ECIS-2038"></label>
       <label>Sessiyanın adı <input name="title" value="${title}" maxlength="120" placeholder="İşçilər yalnız öz məlumatlarını görsün"></label>
       <label>Layihə qovluğu (bu kompüterdə) <input name="cwd" data-remember="idehub-cwd" maxlength="500" placeholder="/Users/ad/code/hr-api"></label>
+      <input type="hidden" name="setup_done" data-setup-flag value="">
+      <label class="check"><input type="checkbox" name="force_setup" value="1"> Bu kompüterdə qurulumu yenidən et</label>
       <button>Claude-da aç</button>
     </form>`;
 };
@@ -444,6 +447,11 @@ const newSessionForm = (req: Request, task = '', title = '', teamId?: number) =>
 webRouter.get('/sessions/new', (req, res) => {
   if (!userTeams(req.user!.id).length) return flashTo(req, res, '/teams', 'Əvvəlcə komandaya qoşulun.');
   send(res, 'Yeni sessiya', req, newSessionForm(req, String(req.query.task ?? '')));
+});
+
+webRouter.get('/sessions/setup/:id', (req, res) => {
+  const st = setupStatus(Number(req.params.id), req.user!.id);
+  res.set('Cache-Control', 'no-store').json(st ? { done: !!st.done_at, claimed: !!st.claimed_at, expired: !st.claimed_at && !!st.expired } : { missing: true });
 });
 
 webRouter.post('/sessions/new', (req, res) => {
@@ -463,6 +471,30 @@ webRouter.post('/sessions/new', (req, res) => {
   const link = `claude://code/new?q=${encodeURIComponent(prompt)}${cwdOk ? `&folder=${encodeURIComponent(cwd)}` : ''}`;
   const cliLink = `claude-cli://open?q=${encodeURIComponent(prompt)}${cwdOk ? `&cwd=${encodeURIComponent(cwd)}` : ''}`;
   const cmd = `${cwdOk ? `cd "${shellSafe(cwd)}" && ` : ''}claude -n "${name}" "${prompt}"`;
+  // A computer without ide.hub first gets the one-time setup; the page then opens the task session itself.
+  // "Set up" is remembered per browser (≈ per computer), since one person may work on several machines.
+  const setUp = hasRecentToken(req.user!.id) && b.setup_done === '1' && b.force_setup !== '1';
+  if (!setUp) {
+    const setup = newSetupCode(req.user!.id);
+    const setupCmd = `curl -fsSL ${config.baseUrl}/setup.sh | sh -s -- ${setup.code}`;
+    const setupPrompt = `ide.hub qurulumu: bu kompüterdə ide.hub-ı qur. Bu əmri işlət, nəticəsini qısa de və başqa heç nə etmə:\n\n${setupCmd}`;
+    const setupLink = `claude://code/new?q=${encodeURIComponent(setupPrompt)}${cwdOk ? `&folder=${encodeURIComponent(cwd)}` : ''}`;
+    return send(res, 'Qurulum', req, html`
+      <h1>${found.key} ${jiraLink(found.key, found.url)}</h1>
+      <div class="card launch" data-setup-status="/sessions/setup/${setup.id}" data-next="${link}">
+        <h2>Bu kompüterdə ide.hub bir dəfə qurulmalıdır</h2>
+        <ol class="steps">
+          <li>Claude Desktop qurulum mesajı ilə açılır: <strong>Enter</strong> basın.</li>
+          <li>Claude əmri işlətmək üçün icazə istəyəcək: <strong>Allow</strong> basın.</li>
+          <li>Qurulum bitəndə bu səhifə taska qoşulan sessiyanı özü açacaq.</li>
+        </ol>
+        <p class="setup-state" data-state>Qurulum gözlənilir…</p>
+        <p><a class="btn big" href="${setupLink}" data-autoopen>Qurulumu Claude-da aç</a></p>
+        <details><summary class="muted">Claude açılmadı? Bu əmri Terminalda işlədin</summary><pre><code class="copy">${setupCmd}</code></pre>
+          <p class="muted">Əmr ${config.baseUrl}/setup.sh skriptini işlədir: birdəfəlik kodu (15 dəqiqə keçərlidir) şəxsi tokenə dəyişir, onu <code>~/.claude/settings.json</code>-a yazır və ide-hub plugin-ini qurur. Node.js lazımdır.</p></details>
+      </div>
+      <p><a href="/sessions/new">← Başqa sessiya</a></p>`);
+  }
   send(res, 'Yeni sessiya', req, html`
     <h1>${found.key} ${jiraLink(found.key, found.url)}</h1>
     <div class="card launch">

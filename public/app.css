@@ -371,3 +371,11 @@ form.join { flex-wrap: wrap; justify-content: flex-end; }
 form.join input { flex: 1 1 140px; }
 .card.team > .row { flex-wrap: wrap; }
 .card.team > .row > .muted { white-space: nowrap; }
+
+/* setup page */
+.steps { margin: 0 0 var(--sp-16); padding-left: 20px; display: grid; gap: var(--sp-6); }
+.setup-state { color: var(--gray-600); }
+.setup-state.ok { color: #15803d; font-weight: var(--fw-medium); }
+.setup-state.bad { color: #b42318; font-weight: var(--fw-medium); }
+.form .check { display: flex; align-items: center; gap: var(--sp-8); font-weight: var(--fw-regular); }
+.form .check input { width: auto; height: auto; }
