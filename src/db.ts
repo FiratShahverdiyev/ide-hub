@@ -355,7 +355,8 @@ export function searchSolutions(teamIds: number[], query: string, limit = 10) {
 }
 
 // ---------- automatic setup ----------
-export const SETUP_CODE_MINUTES = 15;
+export const SETUP_CODE_MINUTES = 10;
+export const SETUP_LABEL = 'Avtomatik qurulum';
 export const createSetupCode = (userId: number, codeHash: string) =>
   Number(run('INSERT INTO setup_codes (user_id, code_hash) VALUES (?, ?)', userId, codeHash).lastInsertRowid);
 
@@ -370,12 +371,26 @@ export function claimSetupCode(codeHash: string): { id: number; user_id: number 
 }
 export const attachSetupToken = (setupId: number, tokenId: number) =>
   run('UPDATE setup_codes SET token_id = ? WHERE id = ?', tokenId, setupId);
-/** The setup script reports success with the token it was given. */
-export const finishSetup = (tokenHash: string) =>
-  Number(run(`UPDATE setup_codes SET done_at = datetime('now')
-    WHERE done_at IS NULL AND token_id = (SELECT id FROM api_tokens WHERE token_hash = ?)`, tokenHash).changes);
+/**
+ * The setup script reports success with the token it was given: the setup is done, the token counts as used
+ * (so the next click goes straight to the session), and older setup tokens of the same computer are revoked.
+ */
+export function finishSetup(tokenHash: string): number {
+  const tok = one<{ id: number; user_id: number; label: string }>('SELECT id, user_id, label FROM api_tokens WHERE token_hash = ?', tokenHash);
+  if (!tok) return 0;
+  const changed = Number(run(`UPDATE setup_codes SET done_at = datetime('now') WHERE done_at IS NULL AND token_id = ?`, tok.id).changes);
+  if (!changed) return 0;
+  run(`UPDATE api_tokens SET last_used_at = datetime('now') WHERE id = ?`, tok.id);
+  const machine = tok.label.split(' · ').slice(0, 2).join(' · '); // "Avtomatik qurulum · <host>"
+  if (machine.startsWith(SETUP_LABEL + ' · ')) {
+    run(`DELETE FROM api_tokens WHERE user_id = ? AND id <> ? AND label LIKE ? ESCAPE '\\'`,
+      tok.user_id, tok.id, machine.replace(/[\\%_]/g, '\\$&') + ' · %');
+  }
+  return changed;
+}
 export const setupStatus = (setupId: number, userId: number) =>
   one<{ claimed_at: string | null; done_at: string | null; expired: number }>(
+    // Not done within the code's lifetime = failed (also when the script stopped after claiming the code).
     `SELECT claimed_at, done_at, created_at <= datetime('now', '-${SETUP_CODE_MINUTES} minutes') AS expired
        FROM setup_codes WHERE id = ? AND user_id = ?`, setupId, userId);
 /** True when one of the user's tokens was used by Claude in the last 30 days, i.e. this person has ide.hub set up. */

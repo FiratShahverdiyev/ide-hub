@@ -12,23 +12,28 @@ const SETUP_FLAG = 'idehub-setup-done';
 document.querySelectorAll('[data-setup-flag]').forEach(el => { el.value = localStorage.getItem(SETUP_FLAG) || ''; });
 
 // Setup page: wait until the setup command reports success, then open the task session.
+// One request at a time; the "open session" button also appears, in case the browser blocks the second link.
 const setup = document.querySelector('[data-setup-status]');
 if (setup) {
   const state = setup.querySelector('[data-state]');
-  const timer = setInterval(async () => {
+  const poll = async () => {
     const st = await fetch(setup.dataset.setupStatus, { cache: 'no-store' }).then(r => r.json()).catch(() => ({}));
     if (st.done) {
-      clearInterval(timer);
       localStorage.setItem(SETUP_FLAG, '1');
-      state.textContent = 'Qurulum bitdi. Taska qoşulan sessiya açılır — orada Enter basın.';
+      state.textContent = 'Qurulum bitdi. Taskın sessiyası açılır — orada Enter basın. Açılmasa, aşağıdakı düyməni basın.';
       state.classList.add('ok');
+      setup.querySelector('[data-setup-open]')?.setAttribute('hidden', '');
+      setup.querySelector('[data-session-open]')?.removeAttribute('hidden');
       window.location.href = setup.dataset.next;
-    } else if (st.claimed) {
-      state.textContent = 'Qurulur…';
-    } else if (st.expired || st.missing) {
-      clearInterval(timer);
-      state.textContent = 'Qurulum kodunun vaxtı bitdi. Səhifəni yenidən açın.';
-      state.classList.add('bad');
+      return;
     }
-  }, 2000);
+    if (st.expired || st.missing) {
+      state.textContent = 'Qurulum bitmədi və kodun vaxtı keçdi. Claude-da xəta varsa düzəldin, sonra bu səhifəni yenidən açın.';
+      state.classList.add('bad');
+      return;
+    }
+    if (st.claimed) state.textContent = 'Qurulur…';
+    setTimeout(poll, 2000);
+  };
+  setTimeout(poll, 2000);
 }

@@ -5,7 +5,7 @@ import { Router, json } from 'express';
 import { z } from 'zod';
 import { config } from './config.ts';
 import { hashToken, newToken } from './auth.ts';
-import { attachSetupToken, claimSetupCode, createSetupCode, createToken, finishSetup } from './db.ts';
+import { SETUP_LABEL, attachSetupToken, claimSetupCode, createSetupCode, createToken, finishSetup, getUser } from './db.ts';
 
 const codeHash = (c: string) => createHash('sha256').update(`setup:${c}`).digest('hex');
 
@@ -31,14 +31,17 @@ setupRouter.get('/setup.sh', (_req, res) => {
 });
 
 setupRouter.post('/api/setup/claim', json({ limit: '4kb' }), (req, res) => {
-  const input = z.object({ code: z.string().min(20).max(100) }).safeParse(req.body);
+  const input = z.object({ code: z.string().min(20).max(100), host: z.string().max(100).optional() }).safeParse(req.body);
   const claim = input.success ? claimSetupCode(codeHash(input.data.code)) : undefined;
   if (!claim) return res.status(400).json({ error: 'This setup code is used or expired. Open the session again from ide.hub.' });
+  const host = (input.data!.host ?? '').replace(/[^\w.-]/g, '').slice(0, 60) || 'naməlum';
   const t = newToken();
-  const tokenId = Number(createToken(claim.user_id, `Avtomatik qurulum ${new Date().toISOString().slice(0, 10)}`, t.hash, t.prefix).lastInsertRowid);
+  const label = `${SETUP_LABEL} · ${host} · ${new Date().toISOString().slice(0, 10)}`;
+  const tokenId = Number(createToken(claim.user_id, label, t.hash, t.prefix).lastInsertRowid);
   attachSetupToken(claim.id, tokenId);
   res.set('Cache-Control', 'no-store').json({
-    token: t.token, url: config.baseUrl, marketplace: marketplaceSource(), marketplaceName: 'naic', plugin: 'ide-hub',
+    token: t.token, url: config.baseUrl, email: getUser(claim.user_id)?.email ?? '',
+    marketplace: marketplaceSource(), marketplaceName: 'naic', plugin: 'ide-hub',
   });
 });
 

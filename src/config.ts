@@ -20,7 +20,7 @@ export const config = {
   /** Where "Back to hub" points. */
   hubUrl: env.HUB_URL ?? 'https://hub.naic.az',
   /** Git URL of the repository that holds the Claude Code plugin marketplace (the plugin/ folder). */
-  pluginMarketplace: env.PLUGIN_MARKETPLACE ?? 'https://gitlab.naic.az/platform/ide-hub-plugin.git',
+  pluginMarketplace: env.PLUGIN_MARKETPLACE ?? 'https://github.com/FiratShahverdiyev/ide-hub.git',
 };
 
 // Sign-in is Google only, so the app refuses to start without its settings (put them in .env).

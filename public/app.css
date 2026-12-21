@@ -379,3 +379,4 @@ form.join input { flex: 1 1 140px; }
 .setup-state.bad { color: #b42318; font-weight: var(--fw-medium); }
 .form .check { display: flex; align-items: center; gap: var(--sp-8); font-weight: var(--fw-regular); }
 .form .check input { width: auto; height: auto; }
+[hidden] { display: none !important; }

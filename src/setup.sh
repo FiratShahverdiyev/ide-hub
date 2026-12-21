@@ -15,33 +15,47 @@ if ! command -v node >/dev/null 2>&1; then
   exit 1
 fi
 
-node --input-type=module - "$HUB" "$CODE" <<'JS'
+node --input-type=module - "$HUB" "$CODE" "$2" <<'JS'
 import { readFileSync, writeFileSync, mkdirSync, existsSync, copyFileSync, readdirSync, chmodSync } from 'node:fs';
-import { homedir } from 'node:os';
+import { homedir, hostname } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 
-const [hub, code] = process.argv.slice(2);
+const [hub, code, flag] = process.argv.slice(2);
 const fail = (msg) => { console.error(`ide.hub: ${msg}`); process.exit(1); };
 
-// 1. One-time code -> personal token.
-const res = await fetch(`${hub}/api/setup/claim`, {
-  method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code }), redirect: 'error',
-}).catch(e => fail(`cannot reach ${hub}: ${e.message}`));
-const claim = await res.json().catch(() => ({}));
-if (!res.ok) fail(claim.error ?? `setup refused (${res.status}). Open the session again from ide.hub.`);
-const { token, url, marketplace, marketplaceName, plugin } = claim;
-
-// 2 + 3. ~/.claude/settings.json: env, marketplace, enabled plugin.
+// Check ~/.claude/settings.json before the one-time code is used up.
 const dir = join(homedir(), '.claude');
 const file = join(dir, 'settings.json');
-mkdirSync(dir, { recursive: true });
 let settings = {};
 if (existsSync(file)) {
   try { settings = JSON.parse(readFileSync(file, 'utf8')); }
-  catch { fail(`${file} is not valid JSON; fix it and run the setup again.`); }
-  copyFileSync(file, `${file}.bak-ide-hub`);
+  catch { fail(`${file} is not valid JSON; fix it and open the session again from ide.hub.`); }
 }
+
+// 1. One-time code -> personal token.
+const res = await fetch(`${hub}/api/setup/claim`, {
+  method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code, host: hostname() }), redirect: 'error',
+}).catch(e => fail(`cannot reach ${hub}: ${e.message}`));
+const claim = await res.json().catch(() => ({}));
+if (!res.ok) fail(claim.error ?? `setup refused (${res.status}). Open the session again from ide.hub.`);
+const { token, url, email, marketplace, marketplaceName, plugin } = claim;
+console.log(`ide.hub: setting up ide.hub for ${email}.`);
+
+// Never silently switch this computer to another person's account (a code someone else sent you).
+const old = settings.env?.IDE_HUB_TOKEN;
+if (old && old !== token && flag !== '--force') {
+  const me = await fetch(`${settings.env.IDE_HUB_URL || url}/api/me`, { headers: { authorization: `Bearer ${old}` }, redirect: 'error' })
+    .then(r => r.ok ? r.json() : null).catch(() => null);
+  if (me?.email && me.email.toLowerCase() !== String(email).toLowerCase()) {
+    fail(`this computer is set up for ${me.email}, but the code belongs to ${email}. Nothing was changed. `
+      + 'If that is really you, run the command again with --force at the end.');
+  }
+}
+
+// 2 + 3. ~/.claude/settings.json: env, marketplace, enabled plugin.
+mkdirSync(dir, { recursive: true, mode: 0o700 });
+if (existsSync(file)) copyFileSync(file, `${file}.bak-ide-hub`);
 settings.env = { ...settings.env, IDE_HUB_URL: url, IDE_HUB_TOKEN: token };
 settings.extraKnownMarketplaces = { ...settings.extraKnownMarketplaces, [marketplaceName]: { source: marketplace } };
 settings.enabledPlugins = { ...settings.enabledPlugins, [`${plugin}@${marketplaceName}`]: true };
@@ -53,8 +67,13 @@ console.log(`ide.hub: ${file} updated (backup: settings.json.bak-ide-hub).`);
 // Install now when a claude CLI is around, so the next session has the plugin at once;
 // otherwise Claude Code installs it from the settings above when the next session starts.
 const candidates = ['claude', join(homedir(), '.local/bin/claude'), join(homedir(), '.claude/local/claude')];
-const desktop = join(homedir(), 'Library/Application Support/Claude/claude-code-vm');
-if (existsSync(desktop)) for (const v of readdirSync(desktop).sort().reverse()) candidates.push(join(desktop, v, 'claude'));
+// Claude Desktop on macOS keeps its own Claude Code: claude-code/<version>/<build>/claude.app/Contents/MacOS/claude
+const desktop = join(homedir(), 'Library/Application Support/Claude/claude-code');
+const byVersion = (a, b) => b.localeCompare(a, undefined, { numeric: true });
+if (existsSync(desktop)) for (const v of readdirSync(desktop).sort(byVersion)) {
+  const vdir = join(desktop, v);
+  try { for (const b of readdirSync(vdir)) candidates.push(join(vdir, b, 'claude.app/Contents/MacOS/claude')); } catch { /* not a folder */ }
+}
 const cli = candidates.find(c => spawnSync(c, ['--version'], { stdio: 'ignore' }).status === 0);
 if (cli) {
   const src = marketplace.source === 'github' ? marketplace.repo : marketplace.url;

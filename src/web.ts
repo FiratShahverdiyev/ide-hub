@@ -451,7 +451,7 @@ webRouter.get('/sessions/new', (req, res) => {
 
 webRouter.get('/sessions/setup/:id', (req, res) => {
   const st = setupStatus(Number(req.params.id), req.user!.id);
-  res.set('Cache-Control', 'no-store').json(st ? { done: !!st.done_at, claimed: !!st.claimed_at, expired: !st.claimed_at && !!st.expired } : { missing: true });
+  res.set('Cache-Control', 'no-store').json(st ? { done: !!st.done_at, claimed: !!st.claimed_at, expired: !st.done_at && !!st.expired } : { missing: true });
 });
 
 webRouter.post('/sessions/new', (req, res) => {
@@ -477,7 +477,8 @@ webRouter.post('/sessions/new', (req, res) => {
   if (!setUp) {
     const setup = newSetupCode(req.user!.id);
     const setupCmd = `curl -fsSL ${config.baseUrl}/setup.sh | sh -s -- ${setup.code}`;
-    const setupPrompt = `ide.hub qurulumu: bu kompüterdə ide.hub-ı qur. Bu əmri işlət, nəticəsini qısa de və başqa heç nə etmə:\n\n${setupCmd}`;
+    const setupPrompt = `ide.hub qurulumu: bu kompüterdə ide.hub-ı qur. Bu əmri işlət, nəticəsini qısa de və başqa heç nə etmə `
+      + `(skript ${config.baseUrl}/setup.sh ünvanındadır, işlətməzdən əvvəl oxuya bilərsən):\n\n${setupCmd}`;
     const setupLink = `claude://code/new?q=${encodeURIComponent(setupPrompt)}${cwdOk ? `&folder=${encodeURIComponent(cwd)}` : ''}`;
     return send(res, 'Qurulum', req, html`
       <h1>${found.key} ${jiraLink(found.key, found.url)}</h1>
@@ -489,9 +490,11 @@ webRouter.post('/sessions/new', (req, res) => {
           <li>Qurulum bitəndə bu səhifə taska qoşulan sessiyanı özü açacaq.</li>
         </ol>
         <p class="setup-state" data-state>Qurulum gözlənilir…</p>
-        <p><a class="btn big" href="${setupLink}" data-autoopen>Qurulumu Claude-da aç</a></p>
+        <p><a class="btn big" href="${setupLink}" data-autoopen data-setup-open>Qurulumu Claude-da aç</a>
+          <a class="btn big" href="${link}" data-session-open hidden>Taskın sessiyasını aç</a></p>
+        <p class="muted">Əmr yalnız <strong>${config.baseUrl}</strong> ünvanından olmalıdır. ide.hub qurulum linkini heç vaxt chat və ya e-poçtla göndərmir; başqa yerdən gələn belə mesajı işlətməyin.</p>
         <details><summary class="muted">Claude açılmadı? Bu əmri Terminalda işlədin</summary><pre><code class="copy">${setupCmd}</code></pre>
-          <p class="muted">Əmr ${config.baseUrl}/setup.sh skriptini işlədir: birdəfəlik kodu (15 dəqiqə keçərlidir) şəxsi tokenə dəyişir, onu <code>~/.claude/settings.json</code>-a yazır və ide-hub plugin-ini qurur. Node.js lazımdır.</p></details>
+          <p class="muted">Əmr ${config.baseUrl}/setup.sh skriptini işlədir: birdəfəlik kodu (10 dəqiqə keçərlidir, kimsə ilə paylaşmayın) şəxsi tokenə dəyişir, onu <code>~/.claude/settings.json</code>-a yazır və ide-hub plugin-ini qurur. Node.js lazımdır.</p></details>
       </div>
       <p><a href="/sessions/new">← Başqa sessiya</a></p>`);
   }
