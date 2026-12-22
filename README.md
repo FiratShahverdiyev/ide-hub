@@ -24,7 +24,7 @@ Developer ── Claude Code (öz seat-i)
 | Claude cavab verir | Cavabın mətni və dəyişdirilən faylların siyahısı hub-a yazılır |
 | Developer `/task-done` yazır | Claude "Problem / Səbəb / Həll / Fayllar / Commit" xülasəsini hub-a yazır |
 
-Sessiya yalnız `/connect` ilə taska qoşulur. Sərbəst mətndən açar axtarılmır. Qoşulmamış sessiyanın mesajları kompüterdən heç çıxmır, qoşulma vəziyyətini hook lokalda saxlayır. `/connect 2241` kimi yalnız nömrə yazılanda komandanın Jira açarı əlavə olunur. Yalnız öz komandalarınızın Jira layihələrinə qoşulmaq olar.
+Sessiya yalnız `/connect` ilə taska qoşulur. Sərbəst mətndən açar axtarılmır. Qoşulmamış sessiyanın mesajları kompüterdən heç çıxmır, qoşulma vəziyyətini hook lokalda saxlayır. Task yalnız Jira linki ilə göstərilir, istənilən Jira layihəsi ola bilər.
 
 Görünürlük: task yalnız aid olduğu komandanın üzvlərinə görünür. Komanda yaratmaq və kontekst sənədlərini redaktə etmək yalnız `ADMIN_EMAILS` siyahısındakı şəxslərə açıqdır.
 
@@ -68,10 +68,10 @@ npm run dev            # http://localhost:3000
 
 ## Developer üçün quraşdırma
 
-Bu təlimat platformada **Qoşulma** səhifəsində də var, şəxsi token ilə birlikdə.
+Bu təlimat platformada **Quraşdırma** səhifəsində də var, şəxsi token ilə birlikdə.
 
 1. ide.hub-a Google ilə daxil olun və komandanıza qoşulma sorğusu göndərin. Admin təsdiqləyəndən sonra davam edin.
-2. **Qoşulma → Token yarat.** Tokeni `~/.zshrc` faylına yazın:
+2. **Quraşdırma → Token yarat.** Tokeni `~/.zshrc` faylına yazın:
    ```bash
    export IDE_HUB_URL="https://ide.hub.naic.az"
    export IDE_HUB_TOKEN="ideh_..."

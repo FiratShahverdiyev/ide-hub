@@ -293,9 +293,14 @@ export const taskTeamIds = (key: string) => all<{ team_id: number }>(
 ).map(r => r.team_id);
 
 export interface TaskRow {
-  jira_key: string; team_id: number; team_slug: string; developers: string;
+  jira_key: string; team_id: number; team_slug: string; team_name: string; developers: string;
   session_count: number; message_count: number; last_activity: string; has_solution: number; problem: string | null;
+  title: string | null; first_message: string | null; live: number;
 }
+/** A session is live while it is connected, was used in the last hour and has no summary written since it began. */
+const LIVE_SESSION = (key: string, team: string) => `EXISTS (
+  SELECT 1 FROM task_sessions l WHERE l.jira_key = ${key} AND l.team_id = ${team} AND l.ended_at IS NULL AND l.updated_at > datetime('now', '-1 hour')
+    AND NOT EXISTS (SELECT 1 FROM solutions y WHERE y.jira_key = l.jira_key AND y.team_id = l.team_id AND y.created_at >= l.started_at))`;
 /** One row per Jira key in the given teams, newest activity first. */
 export function listTasks(teamIds: number[], search = '', limit = 100): TaskRow[] {
   if (!teamIds.length) return [];
@@ -306,7 +311,11 @@ export function listTasks(teamIds: number[], search = '', limit = 100): TaskRow[
        SELECT jira_key, team_id FROM task_sessions WHERE jira_key IS NOT NULL AND team_id IN (${marks})
        UNION SELECT jira_key, team_id FROM solutions WHERE team_id IN (${marks})
      )
-     SELECT k.jira_key, k.team_id, t.slug AS team_slug,
+     SELECT k.jira_key, k.team_id, t.slug AS team_slug, t.name AS team_name,
+       (SELECT title FROM task_sessions s WHERE s.jira_key = k.jira_key AND s.team_id = k.team_id AND s.title <> '' ORDER BY s.id DESC LIMIT 1) AS title,
+       (SELECT substr(m.content, 1, 200) FROM messages m JOIN task_sessions s ON s.id = m.task_session_id
+         WHERE s.jira_key = k.jira_key AND s.team_id = k.team_id AND m.role = 'user' ORDER BY m.id LIMIT 1) AS first_message,
+       ${LIVE_SESSION('k.jira_key', 'k.team_id')} AS live,
        (SELECT GROUP_CONCAT(DISTINCT u.name) FROM task_sessions s JOIN users u ON u.id = s.user_id WHERE s.jira_key = k.jira_key AND s.team_id = k.team_id) AS developers,
        (SELECT COUNT(*) FROM task_sessions s WHERE s.jira_key = k.jira_key AND s.team_id = k.team_id) AS session_count,
        (SELECT COUNT(*) FROM messages m JOIN task_sessions s ON s.id = m.task_session_id WHERE s.jira_key = k.jira_key AND s.team_id = k.team_id) AS message_count,
@@ -318,14 +327,25 @@ export function listTasks(teamIds: number[], search = '', limit = 100): TaskRow[
      WHERE ? = '' OR k.jira_key LIKE ? OR EXISTS (
        SELECT 1 FROM solutions x WHERE x.jira_key = k.jira_key AND x.team_id = k.team_id AND (x.problem LIKE ? OR x.solution LIKE ? OR x.root_cause LIKE ?)
      ) OR EXISTS (
+       SELECT 1 FROM task_sessions s WHERE s.jira_key = k.jira_key AND s.team_id = k.team_id AND s.title LIKE ?
+     ) OR EXISTS (
        SELECT 1 FROM messages m JOIN task_sessions s ON s.id = m.task_session_id WHERE s.jira_key = k.jira_key AND s.team_id = k.team_id AND m.content LIKE ?
      )
      GROUP BY k.jira_key, k.team_id
      ORDER BY last_activity DESC
      LIMIT ?`,
-    ...teamIds, ...teamIds, search, like, like, like, like, like, limit,
+    ...teamIds, ...teamIds, search, like, like, like, like, like, like, limit,
   );
 }
+
+/** Status of one task for a reader who is in the given teams. */
+export const taskStatus = (key: string, teamIds: number[]) => {
+  const rows = teamIds.length ? all<{ has_solution: number; live: number }>(
+    `SELECT EXISTS (SELECT 1 FROM solutions x WHERE x.jira_key = ? AND x.team_id = t.id) AS has_solution, ${LIVE_SESSION('?', 't.id')} AS live
+     FROM teams t WHERE t.id IN (${marksOf(teamIds)})`, key, key, ...teamIds,
+  ) : [];
+  return { has_solution: Number(rows.some(r => r.has_solution)), live: Number(rows.some(r => r.live)) };
+};
 
 // ---------- solutions ----------
 export function addSolution(s: Omit<Solution, 'id' | 'created_at'>): Solution {

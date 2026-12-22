@@ -99,7 +99,7 @@ function loginError(res: Response, status: number, message: string) {
     <section class="login">
       <h1>ide<span>.hub</span></h1>
       <p class="error">${message}</p>
-      <a class="btn" href="/auth/google">Başqa hesabla daxil ol</a>
+      <a class="btn big" href="/auth/google">Başqa hesabla daxil ol</a>
     </section>`));
 }
 
